@@ -437,6 +437,7 @@
         샘플 엑셀(파 대비 / 실제 타수 모두 지원)에 작성한 과거 기록을 한 번에 불러오거나, 현재 저장된 전체 기록을 엑셀로 내려받을 수 있습니다.
       </p>
       <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleExcelImport(event)" />
+      <button class="btn btn-outline btn-full" style="margin-bottom:8px;" onclick="downloadSampleExcel()">📄 최초 입력용 샘플 엑셀 양식 받기</button>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <button class="btn btn-primary" onclick="document.getElementById('excel-file-input').click()">📥 엑셀 가져오기</button>
         <button class="btn btn-secondary" onclick="exportToExcel()">📤 엑셀 내보내기</button>
@@ -978,7 +979,8 @@ function renderHome() {
           모든 데이터는 내 휴대폰 내부에만 안전하게 저장됩니다.
         </div>
         <div style="display:flex; flex-direction:column; gap:8px; max-width:280px; margin:0 auto;">
-          <button class="btn btn-primary" onclick="switchTab('settings'); document.getElementById('excel-file-input').click();">📥 엑셀 파일 가져오기</button>
+          <button class="btn btn-outline" onclick="downloadSampleExcel()">📄 1. 샘플 엑셀 양식 내려받기</button>
+          <button class="btn btn-primary" onclick="switchTab('settings'); document.getElementById('excel-file-input').click();">📥 2. 작성한 엑셀 가져오기</button>
           <button class="btn btn-secondary" onclick="openAddMenu()">➕ 첫 라운딩 직접 입력</button>
           <button class="btn btn-outline btn-sm" onclick="loadDemoData()">🧪 예시 데이터로 화면 둘러보기</button>
         </div>
@@ -2071,6 +2073,103 @@ async function handleExcelImport(e) {
     setLoading(false);
     showToast("엑셀 파일을 읽는 중 오류가 발생했습니다. 파일 형식을 확인해 주세요.");
   }
+}
+
+function downloadSampleExcel() {
+  if (typeof XLSX === "undefined") {
+    return showToast("인터넷 연결 후 샘플 엑셀 양식을 내려받아 주세요.");
+  }
+
+  const headers = [
+    "라운딩일자*", "티오프시간", "골프장명*", "전반코스명", "후반코스명",
+    "전반Par", "후반Par", "기준파", "전반(OUT)", "후반(IN)", "총타수*", "오버파",
+    "1홀", "2홀", "3홀", "4홀", "5홀", "6홀", "7홀", "8홀", "9홀",
+    "10홀", "11홀", "12홀", "13홀", "14홀", "15홀", "16홀", "17홀", "18홀",
+    "버디이상", "파", "보기", "더블", "트리플+",
+    "동반자1_이름", "동반자1_타수", "동반자2_이름", "동반자2_타수", "동반자3_이름", "동반자3_타수",
+    "총퍼팅수", "페어웨이", "그린적중", "날씨", "메모"
+  ];
+
+  const sample1 = [
+    "2026-10-18", "AM 08:10", "[예시] 가나CC", "동코스", "서코스",
+    36, 36, 72, 44, 42, 86, 14,
+    1, 0, 1, 2, 1, 0, 1, 1, 1,
+    1, -1, 1, 0, 2, 0, 1, 1, 1,
+    1, 4, 11, 2, 0,
+    "동반자A", 91, "동반자B", 88, "", "",
+    33, 8, 7, "맑음", "[예시] 행은 가져오기 시 자동 제외됩니다. 4행부터 본인 기록을 입력하세요."
+  ];
+
+  const sample2 = [
+    "2026-11-15", "PM 12:00", "[예시] 다라GC", "레이크", "밸리",
+    37, 35, 72, 47, 43, 90, 18,
+    1, 1, 2, 1, 0, 1, 2, 1, 1,
+    0, 1, 1, 2, 1, 0, 1, 2, 0,
+    0, 4, 10, 4, 0,
+    "동반자A", 89, "동반자C", 97, "", "",
+    35, 7, 5, "흐림", "파 대비(0, 1, -1) 숫자 입력 시 전반/후반/총타수·버디/파/보기가 자동 계산됩니다."
+  ];
+
+  const aoa = [headers, sample1, sample2];
+  const MAX_TEMPLATE_ROWS = 100;
+  for (let r = 4; r <= MAX_TEMPLATE_ROWS; r++) {
+    aoa.push(new Array(headers.length).fill(""));
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+  // Attach live Excel formulas for rows 2..100
+  for (let r = 2; r <= MAX_TEMPLATE_ROWS; r++) {
+    const isSample = (r === 2 || r === 3);
+    const setFormula = (col, formula, cachedVal) => {
+      const ref = `${col}${r}`;
+      if (isSample) {
+        ws[ref] = { t: "n", f: formula, v: cachedVal };
+      } else {
+        ws[ref] = { t: "s", f: formula, v: "" };
+      }
+    };
+    const sRow = r === 2 ? sample1 : (r === 3 ? sample2 : null);
+    setFormula("H", `IF(AND(F${r}<>"",G${r}<>""),F${r}+G${r},"")`, sRow ? sRow[7] : "");
+    setFormula("I", `IF(COUNT(M${r}:U${r})>0,IF(F${r}<>"",F${r},36)+SUM(M${r}:U${r}),"")`, sRow ? sRow[8] : "");
+    setFormula("J", `IF(COUNT(V${r}:AD${r})>0,IF(G${r}<>"",G${r},36)+SUM(V${r}:AD${r}),"")`, sRow ? sRow[9] : "");
+    setFormula("K", `IF(AND(I${r}<>"",J${r}<>""),I${r}+J${r},"")`, sRow ? sRow[10] : "");
+    setFormula("L", `IF(AND(K${r}<>"",H${r}<>""),K${r}-H${r},"")`, sRow ? sRow[11] : "");
+    setFormula("AE", `IF(COUNT(M${r}:AD${r})=0,"",COUNTIF(M${r}:AD${r},"<=-1"))`, sRow ? sRow[30] : "");
+    setFormula("AF", `IF(COUNT(M${r}:AD${r})=0,"",COUNTIF(M${r}:AD${r},"=0"))`, sRow ? sRow[31] : "");
+    setFormula("AG", `IF(COUNT(M${r}:AD${r})=0,"",COUNTIF(M${r}:AD${r},"=1"))`, sRow ? sRow[32] : "");
+    setFormula("AH", `IF(COUNT(M${r}:AD${r})=0,"",COUNTIF(M${r}:AD${r},"=2"))`, sRow ? sRow[33] : "");
+    setFormula("AI", `IF(COUNT(M${r}:AD${r})=0,"",COUNTIF(M${r}:AD${r},">=3"))`, sRow ? sRow[34] : "");
+  }
+
+  ws["!cols"] = [
+    { wch: 13 }, { wch: 11 }, { wch: 18 }, { wch: 11 }, { wch: 11 },
+    { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 11 }, { wch: 11 }, { wch: 10 }, { wch: 9 },
+    ...Array(18).fill({ wch: 6 }),
+    { wch: 9 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 9 },
+    { wch: 12 }, { wch: 11 }, { wch: 12 }, { wch: 11 }, { wch: 12 }, { wch: 11 },
+    { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 30 }
+  ];
+
+  const guideAoa = [
+    ["구분", "항목명", "작성 방법"],
+    ["예시 행", "2~3행 ([예시] 표시)", "작성 예시입니다. 삭제하지 않고 4행부터 입력하셔도 앱에서 자동으로 건너뜁니다."],
+    ["기본정보", "라운딩일자* / 골프장명*", "날짜는 YYYY-MM-DD 형식(예: 2026-12-11). 동일 골프장은 이름을 통일해 주세요."],
+    ["기준파", "전반Par / 후반Par", "일반 구장은 36 / 36 입력. 37 / 35처럼 다른 구장은 실제 스코어카드 기준파를 적어 주세요."],
+    ["18홀 스코어", "1홀 ~ 18홀 (파 대비)", "스마트스코어 숫자 그대로 입력합니다. (이글 -2, 버디 -1, 파 0, 보기 1, 더블 2, 트리플 3)."],
+    ["자동 계산", "전반 / 후반 / 총타수 / 분포", "18홀 숫자를 입력하면 전반/후반/총타수와 버디·파·보기 개수가 자동 계산됩니다."],
+    ["과거 기록", "18홀 기록이 없는 경우", "1~18홀을 비워두고 총타수*(K열)에 숫자만 직접 입력하셔도 정상 등록됩니다."],
+    ["동반자", "동반자1~3 이름 / 타수", "동일 인물은 표기를 통일해 주세요. 동반자별 라운딩 횟수·승률 분석에 쓰입니다."],
+    ["선택 항목", "퍼팅 / 페어웨이 / GIR / 날씨 / 메모", "기록이 있는 라운딩만 자유롭게 채우시면 됩니다."]
+  ];
+  const wsGuide = XLSX.utils.aoa_to_sheet(guideAoa);
+  wsGuide["!cols"] = [{ wch: 14 }, { wch: 28 }, { wch: 72 }];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "라운딩기록_입력");
+  XLSX.utils.book_append_sheet(wb, wsGuide, "작성가이드");
+  XLSX.writeFile(wb, "GolfLog_최초입력용_샘플엑셀.xlsx");
+  showToast("샘플 엑셀 양식(GolfLog_최초입력용_샘플엑셀.xlsx)이 저장되었습니다.");
 }
 
 function exportToExcel() {
